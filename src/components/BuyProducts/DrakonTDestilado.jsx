@@ -1,6 +1,5 @@
-import React, { useState, useContext, useEffect } from "react";
-import "./DrakonTDestilado.css"; // Archivo CSS importado
-import { CartContext } from "../../contexts/CartContext"; // Importar el contexto del carrito
+import React, { useState, useEffect } from "react";
+import "./DrakonTDestilado.css";
 import { assets } from "../../assets/assets";
 import Footer from "../Footer/Footer";
 import { useTranslation } from "react-i18next";
@@ -8,8 +7,6 @@ import { useTranslation } from "react-i18next";
 const TripleDestilado = () => {
   const { t } = useTranslation();
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
-  const [quantity, setQuantity] = useState(1); // Manejar la cantidad
-  const { addToCart } = useContext(CartContext); // Traer la función del contexto del carrito
 
   // Lista de imágenes del producto
   const productImages = [
@@ -38,11 +35,6 @@ const TripleDestilado = () => {
   // Función para cambiar la imagen principal al hacer clic en una imagen pequeña
   const handleImageClick = (index) => {
     setCurrentImageIndex(index);
-  };
-
-  // Función para agregar producto al carrito
-  const handleAddToCart = () => {
-    addToCart(product, quantity); // Llama a la función y pasa el producto y cantidad
   };
 
   return (

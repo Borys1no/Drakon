@@ -1,177 +1,150 @@
-import React, { useState, useEffect } from "react";
-import { auth, db } from "../../firebase/firebase";
-import { doc, getDoc, updateDoc } from "firebase/firestore";
-import { updatePassword, reauthenticateWithCredential, EmailAuthProvider } from "firebase/auth";
+import React, { useEffect, useState } from "react";
+import { useAuth } from "../../contexts/authContext";
+import { getCurrentUser, updateUserPassword } from "../../services/authService";
+import { supabase } from "../../lib/supabaseClient";
 import "./userProfile.css";
 
 const UserProfile = () => {
-    const [userData, setUserData] = useState({
-        nombre: "",
-        cedula: "",
-        email: "",
-        telefono: "",
-        direccion: "",
-        role: "",
+  const { currentUser, isGoogleUser } = useAuth();
+  const [userData, setUserData] = useState({
+    nombre: "",
+    cedula: "",
+    email: "",
+  });
+  const [passwords, setPasswords] = useState({ new: "", confirm: "" });
+  const [editing, setEditing] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const load = async () => {
+      const { user } = await getCurrentUser();
+      const source = user || currentUser;
+      if (source) {
+        setUserData({
+          nombre:
+            source.user_metadata?.full_name ||
+            source.user_metadata?.name ||
+            "",
+          cedula: source.user_metadata?.cedula || "",
+          email: source.email || "",
+        });
+      }
+    };
+    load();
+  }, [currentUser]);
+
+  const handleChange = (e) => {
+    setUserData({ ...userData, [e.target.name]: e.target.value });
+  };
+
+  const handlePasswordChange = (e) => {
+    setPasswords({ ...passwords, [e.target.name]: e.target.value });
+  };
+
+  const updateProfile = async () => {
+    setMessage("");
+    setError("");
+    const { error: updateError } = await supabase.auth.updateUser({
+      data: {
+        full_name: userData.nombre,
+        cedula: userData.cedula,
+      },
     });
-    const [passwords, setPasswords] = useState({ current: "", new: "" });
-    const [editing, setEditing] = useState(false);
-    const [passwordError, setPasswordError] = useState("");
-    const [isGoogleUser, setIsGoogleUser] = useState(false); // Estado para verificar si es un usuario de Google
+    if (updateError) {
+      setError(updateError.message);
+      return;
+    }
+    setMessage("Perfil actualizado correctamente.");
+    setEditing(false);
+  };
 
-    useEffect(() => {
-        const fetchUserData = async () => {
-            const user = auth.currentUser;
-            if (user) {
-                // Verificar si el usuario inició sesión con Google
-                const providerData = user.providerData;
-                const isGoogle = providerData.some(provider => provider.providerId === "google.com");
-                setIsGoogleUser(isGoogle);
+  const changePassword = async () => {
+    setMessage("");
+    setError("");
+    if (passwords.new.length < 6) {
+      setError("La contraseña debe tener al menos 6 caracteres.");
+      return;
+    }
+    if (passwords.new !== passwords.confirm) {
+      setError("Las contraseñas no coinciden.");
+      return;
+    }
+    const { error: passError } = await updateUserPassword(passwords.new);
+    if (passError) {
+      setError(passError.message);
+      return;
+    }
+    setMessage("Contraseña actualizada correctamente.");
+    setPasswords({ new: "", confirm: "" });
+  };
 
-                const docRef = doc(db, "users", user.uid);
-                const docSnap = await getDoc(docRef);
-                if (docSnap.exists()) {
-                    const data = docSnap.data();
-                    setUserData({
-                        nombre: data.nombre || "",
-                        cedula: data.cedula || "",
-                        email: data.email || "",
-                        telefono: data.telefono || "",
-                        direccion: data.direccion || "",
-                        role: data.role || "user",
-                    });
-                }
-            }
-        };
-        fetchUserData();
-    }, []);
+  return (
+    <div>
+      <br />
+      <br />
+      <br />
+      <br />
+      <br />
+      <br />
+      <h2>Perfil de Usuario</h2>
 
-    const handleChange = (e) => {
-        setUserData({ ...userData, [e.target.name]: e.target.value });
-    };
+      <label>Nombre:</label>
+      <input
+        type="text"
+        name="nombre"
+        value={userData.nombre || ""}
+        onChange={handleChange}
+        disabled={!editing}
+      />
 
-    const handlePasswordChange = (e) => {
-        setPasswords({ ...passwords, [e.target.name]: e.target.value });
-    };
+      <label>Cédula:</label>
+      <input
+        type="text"
+        name="cedula"
+        value={userData.cedula}
+        onChange={handleChange}
+        disabled={!editing}
+      />
 
-    const updateProfile = async () => {
-        const user = auth.currentUser;
-        if (user) {
-            const userRef = doc(db, "users", user.uid);
+      <label>Email:</label>
+      <input type="email" name="email" value={userData.email} disabled />
 
-            try {
-                await updateDoc(userRef, {
-                    nombre: userData.nombre,
-                    cedula: userData.cedula,
-                    telefono: userData.telefono,
-                    direccion: userData.direccion,
-                });
-                alert("Perfil actualizado correctamente");
-                setEditing(false); // Desactivar modo edición después de actualizar
-            } catch (error) {
-                console.error("Error actualizando perfil:", error);
-                alert("Hubo un error al actualizar el perfil.");
-            }
-        }
-    };
+      {message && <p style={{ color: "green" }}>{message}</p>}
+      {error && <p style={{ color: "red" }}>{error}</p>}
 
-    const changePassword = async () => {
-        const user = auth.currentUser;
-        if (!user) return;
+      <button className="btnEditar" onClick={() => setEditing(!editing)}>
+        {editing ? "Cancelar" : "Editar"}
+      </button>
+      {editing && <button onClick={updateProfile}>Actualizar</button>}
 
-        const credential = EmailAuthProvider.credential(user.email, passwords.current);
-        try {
-            await reauthenticateWithCredential(user, credential);
-            await updatePassword(user, passwords.new);
-            alert("Contraseña actualizada correctamente");
-            setPasswords({ current: "", new: "" });
-        } catch (error) {
-            setPasswordError("Contraseña actual incorrecta");
-        }
-    };
+      {!isGoogleUser && (
+        <>
+          <h3>Cambiar Contraseña</h3>
 
-    return (
-        <div>
-            <br /><br /><br /><br /><br /><br />
-            <h2>Perfil de Usuario</h2>
+          <label>Nueva Contraseña:</label>
+          <input
+            type="password"
+            name="new"
+            value={passwords.new}
+            onChange={handlePasswordChange}
+          />
 
-            <label>Nombre:</label>
-            <input
-                type="text"
-                name="nombre"
-                value={userData.nombre || ""}
-                onChange={handleChange}
-                disabled={!editing}
-            />
+          <label>Confirmar Nueva Contraseña:</label>
+          <input
+            type="password"
+            name="confirm"
+            value={passwords.confirm}
+            onChange={handlePasswordChange}
+          />
 
-            <label>Cédula:</label>
-            <input
-                type="text"
-                name="cedula"
-                value={userData.cedula}
-                onChange={handleChange}
-                disabled={!editing}
-            />
-
-            <label>Email:</label>
-            <input
-                type="email"
-                name="email"
-                value={userData.email}
-                disabled
-            />
-
-            <label>Teléfono:</label>
-            <input
-                type="text"
-                name="telefono"
-                value={userData.telefono}
-                onChange={handleChange}
-                disabled={!editing}
-            />
-
-            <label>Dirección de Envío:</label>
-            <input
-                type="text"
-                name="direccion"
-                value={userData.direccion}
-                onChange={handleChange}
-                disabled={!editing}
-            />
-
-            <button className="btnEditar" onClick={() => setEditing(!editing)}>
-                {editing ? "Guardar" : "Editar"}
-            </button>
-            {editing && <button onClick={updateProfile}>Actualizar</button>}
-
-            {/* Mostrar la sección de cambio de contraseña solo si no es un usuario de Google */}
-            {!isGoogleUser && (
-                <>
-                    <h3>Cambiar Contraseña</h3>
-
-                    <label>Contraseña Actual:</label>
-                    <input
-                        type="password"
-                        name="current"
-                        value={passwords.current}
-                        onChange={handlePasswordChange}
-                    />
-
-                    {passwordError && <p>{passwordError}</p>}
-
-                    <label>Nueva Contraseña:</label>
-                    <input
-                        type="password"
-                        name="new"
-                        value={passwords.new}
-                        onChange={handlePasswordChange}
-                        disabled={!passwords.current}
-                    />
-
-                    <button className="btnActualizar" onClick={changePassword}>Actualizar Contraseña</button>
-                </>
-            )}
-        </div>
-    );
+          <button className="btnActualizar" onClick={changePassword}>
+            Actualizar Contraseña
+          </button>
+        </>
+      )}
+    </div>
+  );
 };
 
 export default UserProfile;

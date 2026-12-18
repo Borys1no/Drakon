@@ -1,19 +1,19 @@
 import React from "react";
 import { Navigate } from "react-router-dom";
-import { useAuth } from "../../contexts/authContext"; // Importa el contexto de autenticación
+import { useAuth } from "../../contexts/authContext";
 
 const PublicRoute = ({ children }) => {
-  const { currentUser, userRole, loading } = useAuth(); // Obtén el usuario, su rol y el estado de carga
+  const { currentUser, loading } = useAuth();
 
   if (loading) {
-    return <div>Cargando...</div>; // Muestra un mensaje de carga mientras se verifica la autenticación
+    return <div>Cargando...</div>;
   }
 
-  if (currentUser && userRole === "admin") {
-    return <Navigate to="/dashboard/AdminHome" replace />; // Redirige al admin a su dashboard
+  if (currentUser) {
+    return <Navigate to="/home" replace />;
   }
 
-  return children; // Renderiza el componente público si no es un administrador
+  return children;
 };
 
 export default PublicRoute;

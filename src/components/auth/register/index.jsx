@@ -1,24 +1,27 @@
 import React, { useState } from "react";
-import { Navigate, Link, useNavigate } from "react-router-dom";
+import { Navigate, Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../../../contexts/authContext";
-import { doCreateUserWithEmailAndPassword } from "../../../firebase/auth";
+import { signUpWithEmail, signInWithGoogle } from "../../../services/authService";
 import "./register.css";
 
 const Register = () => {
   const { t } = useTranslation();
-  const navigate = useNavigate();
+  const { userLoggedIn, loading } = useAuth();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isRegistering, setIsRegistering] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [infoMessage, setInfoMessage] = useState("");
   const [cedula, setCedula] = useState("");
-  const { userLoggedIn } = useAuth();
 
   const onSubmit = async (e) => {
     e.preventDefault();
+    setErrorMessage("");
+    setInfoMessage("");
+
     if (password !== confirmPassword) {
       setErrorMessage(t("registerPasswordsDontMatch"));
       return;
@@ -26,18 +29,58 @@ const Register = () => {
 
     setIsRegistering(true);
     try {
-      await doCreateUserWithEmailAndPassword(email, password, fullName, cedula);
-      navigate("/home");
+      const { data, error } = await signUpWithEmail({
+        email,
+        password,
+        fullName,
+        cedula,
+      });
+      if (error) {
+        setErrorMessage(error.message);
+      } else {
+        // Store cedula in user metadata on sign up by including it in full name flow is not ideal;
+        // simplest: metadata already handled in service. For cedula, we include it in a follow-up update when session exists.
+        // If email confirmation is enabled, session may be null.
+        if (data?.session) {
+          // User is signed in (email confirmation disabled).
+          setInfoMessage("Cuenta creada correctamente.");
+        } else {
+          setInfoMessage(
+            "Cuenta creada. Revisa tu correo para confirmar tu cuenta antes de iniciar sesión."
+          );
+        }
+      }
     } catch (error) {
       setErrorMessage(t("registerError", { error: error.message }));
+    } finally {
+      setIsRegistering(false);
     }
-    setIsRegistering(false);
   };
+
+  const onGoogleSignUp = async (e) => {
+    e.preventDefault();
+    setErrorMessage("");
+    setInfoMessage("");
+    if (isRegistering) return;
+    setIsRegistering(true);
+    try {
+      const { error } = await signInWithGoogle();
+      if (error) {
+        setErrorMessage(error.message);
+        setIsRegistering(false);
+      }
+      // OAuth redirects.
+    } catch (error) {
+      setErrorMessage(error.message);
+      setIsRegistering(false);
+    }
+  };
+
+  if (loading) return <div>Cargando...</div>;
+  if (userLoggedIn) return <Navigate to="/home" replace />;
 
   return (
     <>
-      {userLoggedIn && <Navigate to="/home" replace={true} />}
-
       <main className="R-main">
         <div className="R-container">
           <div className="R-header">
@@ -82,6 +125,7 @@ const Register = () => {
               <input
                 type="password"
                 required
+                minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="R-input"
@@ -93,6 +137,7 @@ const Register = () => {
               <input
                 type="password"
                 required
+                minLength={6}
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 className="R-input"
@@ -100,9 +145,24 @@ const Register = () => {
             </div>
 
             {errorMessage && <span className="R-errorMessage">{errorMessage}</span>}
+            {infoMessage && (
+              <span className="R-errorMessage" style={{ color: "#2e7d32" }}>
+                {infoMessage}
+              </span>
+            )}
 
             <button type="submit" disabled={isRegistering} className="R-button">
               {isRegistering ? t("registerSigningUp") : t("registerSignUp")}
+            </button>
+
+            <button
+              type="button"
+              onClick={onGoogleSignUp}
+              disabled={isRegistering}
+              className="R-button"
+              style={{ marginTop: "10px" }}
+            >
+              Continuar con Google
             </button>
 
             <div className="R-textCenter">
